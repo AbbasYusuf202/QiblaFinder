@@ -27,8 +27,10 @@ void mag_calibration_update(mag_calibration_t *calibration,
 int mag_calibration_ready(const mag_calibration_t *calibration);
 
 // Returns the board side facing closest to north; east declination is positive.
-compass_side_t compass_north_side_calibrated(const lsm303agr_axes_t *mag,
-                                             float declination_degrees,
-                                             const mag_calibration_t *calibration);
+compass_side_t compass_north_side(
+    const lsm303agr_axes_t *mag,
+    const lsm303agr_axes_t *accel,
+    float east_declination_degrees,
+    const mag_calibration_t *calibration);
 
 #endif
