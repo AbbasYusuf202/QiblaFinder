@@ -2,6 +2,7 @@
 #define LEDS_H
 
 #include <stdint.h>
+#include "compass.h"
 
 #define LED_LD3_ORANGE (1U << 0)
 #define LED_LD4_GREEN  (1U << 1)
@@ -11,5 +12,6 @@
 
 void leds_init(void);
 void leds_set(uint32_t mask);
+void leds_show_north_side(compass_side_t side);
 
 #endif

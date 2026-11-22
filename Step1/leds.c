@@ -28,3 +28,19 @@ void leds_set(uint32_t mask)
 
     GPIOD->BSRR = (LED_GPIO_PINS << 16) | pins;
 }
+
+void leds_show_north_side(compass_side_t side)
+{
+    uint32_t led = 0U;
+
+    switch (side)
+    {
+        case COMPASS_SIDE_USB:    led = LED_LD6_BLUE;   break;
+        case COMPASS_SIDE_RIGHT:  led = LED_LD5_RED;    break;
+        case COMPASS_SIDE_STLINK: led = LED_LD3_ORANGE; break;
+        case COMPASS_SIDE_LEFT:   led = LED_LD4_GREEN;  break;
+        default: break;
+    }
+
+    leds_set(led);
+}

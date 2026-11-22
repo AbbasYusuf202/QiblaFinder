@@ -20,7 +20,9 @@
 // Magnetometer registers
 #define CFG_REG_A_M              0x60U
 #define CFG_REG_C_M              0x62U
+#define STATUS_REG_M             0x67U
 #define OUTX_L_REG_M             0x68U
+#define MAG_ZYX_DATA_READY       (1U << 3)
 
 static const struct
 {
@@ -99,4 +101,16 @@ i2c_status_t lsm303agr_read_accel(volatile lsm303agr_axes_t *data)
 i2c_status_t lsm303agr_read_mag(volatile lsm303agr_axes_t *data)
 {
     return lsm303agr_read_axes(LSM303AGR_MAG_ADDR, OUTX_L_REG_M, data, 0U);
+}
+
+i2c_status_t lsm303agr_mag_data_ready(uint8_t *ready)
+{
+    uint8_t status;
+    if (ready == 0) return I2C_ERROR;
+
+    i2c_status_t result = i2c_read(LSM303AGR_MAG_ADDR, STATUS_REG_M, &status, 1U);
+    if (result != I2C_OK) return result;
+
+    *ready = (status & MAG_ZYX_DATA_READY) != 0U;
+    return I2C_OK;
 }
