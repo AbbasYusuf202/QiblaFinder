@@ -1,4 +1,5 @@
 #include "stm32f4xx.h"
+#include "main.h"
 #include "i2c.h"
 #include "lsm303agr.h"
 #include "leds.h"
@@ -7,40 +8,6 @@
 
 // Set the local east-positive declination to convert magnetic north to true north.
 #define MAGNETIC_DECLINATION_DEGREES 0.0f
-
-typedef enum
-{
-    APP_MAGNETOMETER_CALIBRATION,
-    APP_NORMAL
-} app_state_t;
-
-volatile lsm303agr_axes_t mag;
-volatile lsm303agr_axes_t accel;
-
-static void enter_magnetometer_calibration(app_state_t *state,
-                                           mag_calibration_t *calibration)
-{
-    mag_calibration_reset(calibration);
-    leds_set(LED_ALL);
-    *state = APP_MAGNETOMETER_CALIBRATION;
-}
-
-static void enter_normal(app_state_t *state)
-{
-    *state = APP_NORMAL;
-}
-
-static int read_magnetometer_sample(lsm303agr_axes_t *mag_sample)
-{
-    uint8_t ready;
-    if (lsm303agr_mag_data_ready(&ready) != I2C_OK || ready == 0U) return 0;
-    if (lsm303agr_read_mag(&mag) != I2C_OK) return 0;
-
-    mag_sample->x = mag.x;
-    mag_sample->y = mag.y;
-    mag_sample->z = mag.z;
-    return 1;
-}
 
 int main(void)
 {
@@ -75,15 +42,12 @@ int main(void)
                 mag_calibration_update(&mag_calibration, &mag_sample);
                 if (mag_calibration_ready(&mag_calibration))
                 {
-                    enter_normal(&state);
+                    state = APP_NORMAL;
                 }
                 break;
 
             case APP_NORMAL:
-                if (lsm303agr_read_accel(&accel) != I2C_OK) break;
-                accel_sample.x = accel.x;
-                accel_sample.y = accel.y;
-                accel_sample.z = accel.z;
+                if (lsm303agr_read_accel(&accel_sample) != I2C_OK) break;
                 leds_show_north_side(compass_north_side(
                     &mag_sample, &accel_sample, MAGNETIC_DECLINATION_DEGREES,
                     &mag_calibration));
@@ -94,4 +58,19 @@ int main(void)
                 break;
         }
     }
+}
+
+void enter_magnetometer_calibration(app_state_t *state,
+                                    mag_calibration_t *calibration)
+{
+    mag_calibration_reset(calibration);
+    leds_set(LED_ALL);
+    *state = APP_MAGNETOMETER_CALIBRATION;
+}
+
+int read_magnetometer_sample(lsm303agr_axes_t *mag_sample)
+{
+    uint8_t ready;
+    if (lsm303agr_mag_data_ready(&ready) != I2C_OK || ready == 0U) return 0;
+    return lsm303agr_read_mag(mag_sample) == I2C_OK;
 }

@@ -14,9 +14,9 @@ typedef struct
 
 i2c_status_t lsm303agr_init(void);
 
-i2c_status_t lsm303agr_read_accel(volatile lsm303agr_axes_t *data);
+i2c_status_t lsm303agr_read_accel(lsm303agr_axes_t *data);
 
-i2c_status_t lsm303agr_read_mag(volatile lsm303agr_axes_t *data);
+i2c_status_t lsm303agr_read_mag(lsm303agr_axes_t *data);
 
 i2c_status_t lsm303agr_mag_data_ready(uint8_t *ready);
 

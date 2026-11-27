@@ -1,11 +1,11 @@
 
 #include "stm32f4xx.h"
 #include "i2c.h"
-#include "dma.h"
 
 #define I2C_ERROR_FLAGS (I2C_SR1_AF | I2C_SR1_BERR | I2C_SR1_ARLO | I2C_SR1_OVR)
 #define I2C_SCL_PIN (1U << 6)
 #define I2C_SDA_PIN (1U << 9)
+#define I2C_TIMEOUT_US 100000U
 
 // i2c_init configures I2C1 for a 16 MHz APB1 clock, so TIM2 runs at 16 MHz
 // with the reset clock tree and a prescaler of 15 produces 1 MHz ticks.
@@ -64,18 +64,21 @@ static void i2c_recover_bus(void)
     }
 }
 
-static void i2c_wait_bus_free(void)
+static int i2c_wait_bus_free(void)
 {
+    uint32_t start = TIM2->CNT;
     // START is only valid after the previous master releases the bus.
-    while (I2C1->SR2 & I2C_SR2_BUSY);
+    while (I2C1->SR2 & I2C_SR2_BUSY)
+    {
+        if ((uint32_t)(TIM2->CNT - start) >= I2C_TIMEOUT_US) return 0;
+    }
+    return 1;
 }
 
 
 static void i2c_abort(void)
 {
     // End the incomplete transfer and restore the defaults used by reads.
-    I2C1->CR2 &= ~(I2C_CR2_DMAEN | I2C_CR2_LAST);
-    dma_i2c1_abort();
     I2C1->CR1 |= I2C_CR1_STOP;
 
     I2C1->CR1 &= ~I2C_CR1_POS;
@@ -87,6 +90,7 @@ static void i2c_abort(void)
 // Wait for hardware progress; abort and report any I2C error flag.
 static i2c_status_t i2c_wait_flag(uint32_t flag)
 {
+    uint32_t start = TIM2->CNT;
     while ((I2C1->SR1 & flag) == 0U)
     {
         if (I2C1->SR1 & I2C_ERROR_FLAGS)
@@ -95,8 +99,27 @@ static i2c_status_t i2c_wait_flag(uint32_t flag)
             i2c_abort();
             return status;
         }
+        if ((uint32_t)(TIM2->CNT - start) >= I2C_TIMEOUT_US)
+        {
+            i2c_abort();
+            return I2C_ERROR;
+        }
     }
 
+    return I2C_OK;
+}
+
+static i2c_status_t i2c_wait_stop(void)
+{
+    uint32_t start = TIM2->CNT;
+    while ((I2C1->CR1 & I2C_CR1_STOP) != 0U)
+    {
+        if ((uint32_t)(TIM2->CNT - start) >= I2C_TIMEOUT_US)
+        {
+            i2c_abort();
+            return I2C_ERROR;
+        }
+    }
     return I2C_OK;
 }
 
@@ -142,7 +165,7 @@ i2c_status_t i2c_write(uint8_t address,
 
     if (data == NULL && length != 0U) return I2C_ERROR;
 
-    i2c_wait_bus_free();
+    if (!i2c_wait_bus_free()) return I2C_ERROR;
 
     I2C1->CR1 |= I2C_CR1_START;
 
@@ -166,32 +189,13 @@ i2c_status_t i2c_write(uint8_t address,
 
     if (status != I2C_OK) return status;
 
-    if (length >= 2U && length <= 65535U)
+    for (size_t i = 0U; i < length; i++)
     {
-        dma_init();
-        if (!dma_i2c1_tx_prepare(data, length))
-        {
-            i2c_abort();
-            return I2C_ERROR;
-        }
-        I2C1->CR2 |= I2C_CR2_DMAEN;
-        if (!dma_i2c1_tx_wait())
-        {
-            i2c_abort();
-            return I2C_ERROR;
-        }
-        I2C1->CR2 &= ~I2C_CR2_DMAEN;
-    }
-    else
-    {
-        for (size_t i = 0U; i < length; i++)
-        {
-            status = i2c_wait_flag(I2C_SR1_TXE);
+        status = i2c_wait_flag(I2C_SR1_TXE);
 
-            if (status != I2C_OK) return status;
+        if (status != I2C_OK) return status;
 
-            I2C1->DR = data[i];
-        }
+        I2C1->DR = data[i];
     }
 
     status = i2c_wait_flag(I2C_SR1_BTF);
@@ -201,7 +205,7 @@ i2c_status_t i2c_write(uint8_t address,
     // Generate STOP
     I2C1->CR1 |= I2C_CR1_STOP;
 
-    return I2C_OK;
+    return i2c_wait_stop();
 
 }
 
@@ -216,7 +220,7 @@ i2c_status_t i2c_read(uint8_t address,
 
     if (data == NULL || length == 0U) return I2C_ERROR;
 
-    i2c_wait_bus_free();
+    if (!i2c_wait_bus_free()) return I2C_ERROR;
 
     // Reads start with ACK enabled and POS clear; the final bytes adjust this.
     I2C1->CR1 |= I2C_CR1_ACK;
@@ -256,37 +260,7 @@ i2c_status_t i2c_read(uint8_t address,
 
     if (status != I2C_OK) return status;
 
-    if (length >= 3U && length <= 65535U)
-    {
-        // DMA handles multi-byte payloads. Keep 1- and 2-byte receives on the
-        // proven polling sequence because their ACK/NACK timing is special.
-        dma_init();
-        I2C1->CR2 |= I2C_CR2_DMAEN | I2C_CR2_LAST;
-
-        // Arm the stream before clearing ADDR; that releases the receive
-        // clock-stretch and allows the first byte to arrive immediately.
-        if (!dma_i2c1_rx_prepare(data, length))
-        {
-            I2C1->CR2 &= ~(I2C_CR2_DMAEN | I2C_CR2_LAST);
-            i2c_abort();
-            return I2C_ERROR;
-        }
-
-        (void)I2C1->SR1;
-        (void)I2C1->SR2;
-
-        if (!dma_i2c1_rx_wait())
-        {
-            I2C1->CR2 &= ~(I2C_CR2_DMAEN | I2C_CR2_LAST);
-            i2c_abort();
-            return I2C_ERROR;
-        }
-
-        I2C1->CR1 |= I2C_CR1_STOP;
-        while ((I2C1->CR1 & I2C_CR1_STOP) != 0U) { }
-        I2C1->CR2 &= ~(I2C_CR2_DMAEN | I2C_CR2_LAST);
-    }
-    else if (length == 1U)
+    if (length == 1U)
     {
         // Disable ACK before clearing ADDR
         I2C1->CR1 &= ~I2C_CR1_ACK;
@@ -357,6 +331,9 @@ i2c_status_t i2c_read(uint8_t address,
         data[index++] = (uint8_t)I2C1->DR;
         data[index++] = (uint8_t)I2C1->DR;
     }
+
+    status = i2c_wait_stop();
+    if (status != I2C_OK) return status;
 
     // Leave the peripheral ready for the next transaction.
     I2C1->CR1 &= ~I2C_CR1_POS;

@@ -70,7 +70,7 @@ i2c_status_t lsm303agr_init(void)
 
 
 static i2c_status_t lsm303agr_read_axes(uint8_t address, uint8_t reg,
-                                         volatile lsm303agr_axes_t *data,
+                                         lsm303agr_axes_t *data,
                                          uint8_t shift)
 {
     uint8_t buffer[6];
@@ -91,14 +91,14 @@ static i2c_status_t lsm303agr_read_axes(uint8_t address, uint8_t reg,
     return I2C_OK;
 }
 
-i2c_status_t lsm303agr_read_accel(volatile lsm303agr_axes_t *data)
+i2c_status_t lsm303agr_read_accel(lsm303agr_axes_t *data)
 {
     // Accelerometer values are 12-bit and left-justified in each word.
     return lsm303agr_read_axes(LSM303AGR_ACC_ADDR, OUT_X_L_A, data, 4U);
 }
 
 
-i2c_status_t lsm303agr_read_mag(volatile lsm303agr_axes_t *data)
+i2c_status_t lsm303agr_read_mag(lsm303agr_axes_t *data)
 {
     return lsm303agr_read_axes(LSM303AGR_MAG_ADDR, OUTX_L_REG_M, data, 0U);
 }

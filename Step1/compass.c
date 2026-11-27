@@ -12,23 +12,6 @@
 #define MAG_RIGHT_X    (0.0058723f)
 #define MAG_RIGHT_Y   (-0.0088351f)
 
-static float compass_sqrt(float value)
-{
-    union
-    {
-        float f;
-        uint32_t u;
-    } estimate = { .f = value };
-
-    if (value <= 0.0f) return 0.0f;
-    estimate.u = (estimate.u >> 1) + 0x1FC00000U;
-    for (uint32_t i = 0U; i < 5U; i++)
-    {
-        estimate.f = 0.5f * (estimate.f + value / estimate.f);
-    }
-    return estimate.f;
-}
-
 void mag_calibration_reset(mag_calibration_t *calibration)
 {
     if (calibration == 0) return;
@@ -93,7 +76,7 @@ compass_side_t compass_north_side(
     if (ax == 0.0f && ay == 0.0f && az == 0.0f) return COMPASS_SIDE_INVALID;
 
     float roll = atan2f(ay, az);
-    float pitch = atan2f(-ax, compass_sqrt(ay * ay + az * az));
+    float pitch = atan2f(-ax, sqrtf(ay * ay + az * az));
     float sin_roll = sinf(roll);
     float cos_roll = cosf(roll);
     float sin_pitch = sinf(pitch);

@@ -4,6 +4,7 @@ TARGET = firmware
 CC = /mnt/storage/Documents/workspace/qiblafinder/Step1/toolchain/bin/arm-none-eabi-gcc
 OBJCOPY = /mnt/storage/Documents/workspace/qiblafinder/Step1/toolchain/bin/arm-none-eabi-objcopy
 SIZE = /mnt/storage/Documents/workspace/qiblafinder/Step1/toolchain/bin/arm-none-eabi-size
+LIBM = -lm
 
 OPENOCD = /usr/bin/openocd
 OPENOCD_INTERFACE = interface/stlink.cfg
@@ -32,7 +33,7 @@ all: $(TARGET).elf $(TARGET).bin
 	$(CC) $(FLAGS) -c $< -o $@
 
 $(TARGET).elf: $(OBJECTS)
-	$(CC) $(FLAGS) $^ -o $@
+	$(CC) $(FLAGS) $^ $(LIBM) -o $@
 	$(SIZE) $@
 
 $(TARGET).bin: $(TARGET).elf
