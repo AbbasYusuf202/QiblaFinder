@@ -6,12 +6,6 @@
 #define MIN_MAG_CALIBRATION_SAMPLES 200U
 #define MIN_MAG_AXIS_SPAN 250.0f
 
-// Original combined hard/soft-iron and board-axis calibration coefficients.
-#define MAG_FORWARD_X (-0.0068779f)
-#define MAG_FORWARD_Y (-0.0076707f)
-#define MAG_RIGHT_X    (0.0058723f)
-#define MAG_RIGHT_Y   (-0.0088351f)
-
 void mag_calibration_reset(mag_calibration_t *calibration)
 {
     if (calibration == 0) return;
@@ -87,8 +81,10 @@ compass_side_t compass_north_side(
     float horizontal_y = x * sin_roll * sin_pitch + y * cos_roll -
                          z * sin_roll * cos_pitch;
 
-    float forward = MAG_FORWARD_X * horizontal_x + MAG_FORWARD_Y * horizontal_y;
-    float right = -(MAG_RIGHT_X * horizontal_x + MAG_RIGHT_Y * horizontal_y);
+    // Board axes are -X forward, +Y right, and +Z up. Use the corrected
+    // sensor components directly, without an additional board-axis transform.
+    float forward = -horizontal_x;
+    float right = horizontal_y;
     if (forward == 0.0f && right == 0.0f) return COMPASS_SIDE_INVALID;
 
     float magnetic_bearing = atan2f(right, forward) * RAD_TO_DEG;
